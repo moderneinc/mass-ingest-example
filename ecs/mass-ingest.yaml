@@ -10,7 +10,7 @@ Parameters:
     Type: AWS::EC2::VPC::Id
   Subnets:
     Type: List<AWS::EC2::Subnet::Id>
-    Description: Subnets with a route to your SCM, artifact store and image registry
+    Description: Subnets with a route to your SCM, artifact store and image registry, and to Moderne DX if you run it
   AssignPublicIp:
     Type: String
     Default: DISABLED
@@ -27,11 +27,11 @@ Parameters:
   TenantHost:
     Type: String
     Default: ""
-    Description: SaaS only. Your tenant's URL, such as https://acme.moderne.io
+    Description: Your SaaS tenant's URL, such as https://acme.moderne.io, or your Moderne DX's, such as https://acme.moderne.direct
   TenantTokenSecretArn:
     Type: String
     Default: ""
-    Description: SaaS only. Secrets Manager secret holding a Moderne access token
+    Description: Secrets Manager secret holding an access token created in that tenant or DX
   GitCredentialsSecretArn:
     Type: String
     Description: Secrets Manager secret holding the contents of a .git-credentials file
@@ -173,7 +173,7 @@ Resources:
               - Name: MOD_TENANT_HOST
                 Value: !Ref TenantHost
               - !Ref AWS::NoValue
-          # ECS fails to start a task over a secret it can't read, so the SaaS one is opt-in.
+          # ECS fails to start a task over a secret it can't read, so the Moderne one is opt-in.
           Secrets:
             - Name: GIT_CREDENTIALS
               ValueFrom: !Ref GitCredentialsSecretArn
