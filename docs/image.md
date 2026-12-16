@@ -48,7 +48,7 @@ COPY --chown=moderne npm/.npmrc /home/moderne/.npmrc
 
 ## Self-signed certificates
 
-A repository manager or Git host with a certificate from your own certificate authority has to be trusted in several places, because git and Python use the system store, the CLI, Maven and Gradle use each JDK's `cacerts`, and Node.js uses neither. Put the `.crt` files in a `certs/` directory and add this above `USER moderne`, where the image still builds as root:
+A repository manager, Git host or Moderne DX with a certificate from your own certificate authority has to be trusted in several places, because git and Python use the system store, the CLI, Maven and Gradle use each JDK's `cacerts`, and Node.js uses neither. Put the `.crt` files in a `certs/` directory and add this above `USER moderne`, where the image still builds as root:
 
 ```dockerfile
 COPY certs/ /usr/local/share/ca-certificates/

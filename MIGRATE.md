@@ -8,7 +8,7 @@ Your artifact store, the LSTs already in it, `repos-lock.csv` and the connector 
 2. [Put the complete repos.csv in your artifact store](#2-put-the-complete-reposcsv-in-your-artifact-store)
 3. [Build the new image](#3-build-the-new-image)
 4. [Configure the artifact store](#4-configure-the-artifact-store)
-5. [Connect to your tenant](#5-connect-to-your-tenant)
+5. [Connect to Moderne](#5-connect-to-moderne)
 6. [Give it access to your Git repositories](#6-give-it-access-to-your-git-repositories)
 7. [Carry over CLI settings](#7-carry-over-cli-settings)
 8. [Set up how it runs](#8-set-up-how-it-runs)
@@ -27,7 +27,7 @@ The new example covers less than the old one did. If you use any of these, [comm
 - The FIPS image (`Dockerfile.fips`).
 - OpenShift, or any platform that runs containers under an arbitrary user ID. The new image doesn't run there yet ([#99](https://github.com/moderneinc/mass-ingest-example/issues/99)).
 
-Two other parts of the old example have no direct replacement, but don't block the migration. Observability (`2-observability/`, `mod monitor`) is no longer needed, since SaaS tenants show every clone, build and publish. AWS Batch and GCP Batch (`3-scalability/`) are replaced by the Kubernetes Job, the Amazon ECS template or the single-machine script, set up in [step 8](#8-set-up-how-it-runs).
+Two other parts of the old example have no direct replacement, but don't block the migration. Observability (`2-observability/`, `mod monitor`) is no longer needed, since the CLI sends a record of every clone, build and publish to your SaaS tenant or your Moderne DX. AWS Batch and GCP Batch (`3-scalability/`) are replaced by the Kubernetes Job, the Amazon ECS template or the single-machine script, set up in [step 8](#8-set-up-how-it-runs).
 
 ## 2. Put the complete repos.csv in your artifact store
 
@@ -97,15 +97,15 @@ The CLI finds the store through environment variables, which replace whatever se
 
 The credentials need to overwrite files in the store, since every run replaces `repos-lock.csv`. [Artifact stores](docs/stores.md) covers credentials and permissions in more detail.
 
-## 5. Connect to your tenant
+## 5. Connect to Moderne
 
-On Moderne SaaS, the CLI sends your tenant a record of every clone, build and publish. The connection used to be set up with `mod config moderne edit` or the `MODERNE_TENANT` and `MODERNE_TOKEN` variables the script read.
+The CLI sends a record of every clone, build and publish to your SaaS tenant or your Moderne DX. The connection used to be set up with `mod config moderne edit` or the `MODERNE_TENANT` and `MODERNE_TOKEN` variables the script read.
 
-1. Set the tenant variables:
+1. Set the tenant variables. On Moderne SaaS, use your tenant's URL and an access token from it:
    - `MOD_TENANT_HOST=https://<tenant>.moderne.io`
    - `MOD_TENANT_AUTHORIZATION=<token>`
 
-   On Moderne DX, skip this step. Building and publishing LSTs doesn't need a license key, so `mod config license edit` has no replacement.
+   On Moderne DX, use your DX's URL, such as `https://<name>.moderne.direct`, and an access token you create in DX. The containers have to be able to reach DX, which keeps the records [where it stores telemetry](https://docs.moderne.io/administrator-documentation/moderne-dx/how-to-guides/configure-telemetry-dx). Building and publishing LSTs doesn't need a license key, so `mod config license edit` has no replacement.
 
 ## 6. Give it access to your Git repositories
 
@@ -201,7 +201,7 @@ A run where some repositories fail still exits successfully, so the exit status 
 1. Read the end of the container logs. They end with a summary such as `Published 1 LST; skipped 0 unchanged; 1 failed`, with a `✗` line above it for each repository that failed. When most of them fail, look at your Git credentials, build settings or store permissions rather than the repositories.
 2. If the logs say `Failed to update the central repos-lock.csv`, the run exits with an error and needs to run again.
 3. Check `repos-lock.csv`. It has a row for every repository in `repos.csv`. A successful build records where its LST was published, the commit it was built from and the CLI version. A failed build leaves its row as it was, still pointing to the last successful LST, and a repository that has never built has none of those three.
-4. Check the connector's logs for warnings starting with `Enrichment`, `Failed to list artifacts` or `Listing failed`, which it logs when it can't read `repos-lock.csv`, list the artifact store, or read an LST. New LSTs appear in your tenant once the connector's next cycle picks them up.
+4. Check the connector's logs for warnings starting with `Enrichment`, `Failed to list artifacts` or `Listing failed`, which it logs when it can't read `repos-lock.csv`, list the artifact store, or read an LST. New LSTs appear in your tenant once the connector's next cycle picks them up. Moderne DX has no connector: it reads `repos-lock.csv` itself, and `java -jar moderne-dx.jar doctor` checks that it can.
 
 ## 13. Schedule it
 
@@ -212,7 +212,7 @@ The old script often ran in a loop or in a container that restarted it. The new 
 
 ## 14. Point the connector at repos-lock.csv
 
-The connector can find LSTs in two ways: by reading `repos-lock.csv`, which records where each one was published, or by listing the artifact store (an organization source with a `poll` section). Reading the lock is the much preferred mode: the connector fetches each LST from the location recorded for it instead of searching the store, which is faster and stops it from re-reading LSTs it has already seen. Now that the new mass ingest keeps `repos-lock.csv` complete, switch to it if your connector still polls.
+The connector can find LSTs in two ways: by reading `repos-lock.csv`, which records where each one was published, or by listing the artifact store (an organization source with a `poll` section). Reading the lock is the much preferred mode: the connector fetches each LST from the location recorded for it instead of searching the store, which is faster and stops it from re-reading LSTs it has already seen. Now that the new mass ingest keeps `repos-lock.csv` complete, switch to it if your connector still polls. Moderne DX has no connector, so there the same file goes in an [organization source](https://docs.moderne.io/administrator-documentation/moderne-dx/references/moderne-yml-reference) of DX's `moderne.yml` instead.
 
 1. Make sure a full run has completed, so every repository has a row with a publish location.
 2. Compare the organization columns of the `repos.csv` in your store with the hierarchy your tenant shows today. The lock carries those columns, so they become your tenant's organizations once the connector reads it.

@@ -29,13 +29,15 @@ kubectl -n mass-ingest create secret generic mass-ingest-store \
 
 [Artifact stores](stores.md) lists what goes in the secret for S3, Google Cloud Storage, Azure Blob Storage, Artifactory, Nexus and other Maven repositories.
 
-If you're a SaaS customer, put your tenant and an access token in `mass-ingest-moderne`. If you're a DX customer, skip this secret, since nothing in a DX run contacts Moderne.
+Put where Moderne is and an access token in `mass-ingest-moderne`. If you're a SaaS customer, that's your tenant's URL and a token from your tenant:
 
 ```bash
 kubectl -n mass-ingest create secret generic mass-ingest-moderne \
   --from-literal=MOD_TENANT_HOST=https://<tenant>.moderne.io \
   --from-literal=MOD_TENANT_AUTHORIZATION=<token>
 ```
+
+If you're a DX customer, it's your DX's URL, such as `https://<name>.moderne.direct`, and a token you created in DX. The pods have to be able to reach DX from the cluster.
 
 If any of your repositories are private, you'll need one more secret that holds your `.git-credentials` file. The Job mounts it read-only at `/home/moderne/.git-credentials`:
 
@@ -78,7 +80,7 @@ kubectl get job -n mass-ingest <run> -o jsonpath='{.status.completedIndexes} / {
 kubectl exec -n mass-ingest -it <pod> -- bash
 ```
 
-The pod logs show each repository's progress and the first error of a build that failed. The full record of why a build failed is in the `trace.csv` files the CLI writes for every command. If you're a SaaS customer, each pod sends its traces to your tenant before it stops, where Moderne can read them. If you're a DX customer, the traces stay on the pod's disk and are gone with the pod, so read them during the run with `kubectl exec`, under `/var/moderne/ws/.moderne/build/`.
+The pod logs show each repository's progress and the first error of a build that failed. The full record of why a build failed is in the `trace.csv` files the CLI writes for every command. With the `mass-ingest-moderne` secret in place, each pod sends its traces before it stops. If you're a SaaS customer, they go to your tenant, where Moderne can read them. If you're a DX customer, they go to your DX, which keeps them [where it stores telemetry](https://docs.moderne.io/administrator-documentation/moderne-dx/how-to-guides/configure-telemetry-dx). Without the secret, the traces stay on the pod's disk and are gone with the pod, so read them during the run with `kubectl exec`, under `/var/moderne/ws/.moderne/build/`.
 
 If you want to know what a past run did, look at the `repos-lock.csv` file instead. The CLI writes it next to your `repos.csv` in the artifact store, updating it every few minutes while a shard runs and again when the shard finishes. Every repository gets a row that records where its LST was published, the commit it was built from, the CLI version, and whether the build was reproducible. A failed build leaves its row as it was, so a repository that has never built has no publish location. If you're a SaaS customer, you can also see your tenant's record of every clone, build, and publish.
 

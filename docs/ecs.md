@@ -13,13 +13,13 @@
      --secret-string file://.git-credentials
    ```
 
-4. If you're a SaaS customer, store a Moderne access token too:
+4. Store a Moderne access token too. If you're a SaaS customer, create it in your tenant. If you're a DX customer, create it in DX.
 
    ```bash
    aws secretsmanager create-secret --name mass-ingest/moderne-token --secret-string <token>
    ```
 
-5. Deploy the template, using the secret ARNs from the last two steps. If you're a DX customer, leave out the last line.
+5. Deploy the template, using the secret ARNs from the last two steps. If you're a DX customer, `TenantHost` is your DX's URL, such as `https://<name>.moderne.direct`, and the subnets need a route to it.
 
    ```bash
    aws cloudformation deploy --stack-name mass-ingest --template-file ecs/mass-ingest.yaml \
@@ -54,7 +54,8 @@ A run that's still going after 18 hours is stopped. The next run picks up the re
 Read the build's `trace.csv`.
 
 - If you're a SaaS customer, Moderne can read it in your tenant.
-- If you're a DX customer, read it in the running task, under `/var/moderne/ws/.moderne/build/`, before the task stops. To open a shell in the task, use `aws ecs execute-command --cluster mass-ingest --task <task> --container mass-ingest --interactive --command bash`.
+- If you're a DX customer, the task sends it to your DX, which keeps it [where it stores telemetry](https://docs.moderne.io/administrator-documentation/moderne-dx/how-to-guides/configure-telemetry-dx).
+- If you deployed without `TenantHost` and `TenantTokenSecretArn`, read it in the running task, under `/var/moderne/ws/.moderne/build/`, before the task stops. To open a shell in the task, use `aws ecs execute-command --cluster mass-ingest --task <task> --container mass-ingest --interactive --command bash`.
 
 ## Changing other settings
 
