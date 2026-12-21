@@ -137,3 +137,41 @@ kubectl patch --local --type=merge -f k8s/job.yaml \
 ```
 
 Follow [Starting a run](#starting-a-run), using `/tmp/mass-ingest-gke-job.yaml` instead of `k8s/job.yaml` and your image's registry path for `IMAGE`. Upload `repos.csv` to the bucket before starting the Job. The script enables the GKE metadata server on its new node pool. The patch selects the Spot pool, tolerates its taint, and replaces the EKS disruption annotation with GKE's autoscaler protection annotation.
+
+## Azure Kubernetes Service (AKS)
+
+[`k8s/aks/`](../k8s/aks) adapts the same indexed Job for AKS. The Azure-specific pieces are the Spot node pool, the scheduling patch, and [Microsoft Entra Workload ID](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview) for keyless Blob Storage access. The shared namespace, service account, ingest command, sharding, and retry settings stay in `k8s/`.
+
+Your cluster needs its OIDC issuer and workload identity turned on, and permission to pull from the registry that holds your image. For an existing cluster and an Azure Container Registry:
+
+```bash
+az aks update --resource-group <group> --name <cluster> \
+  --enable-oidc-issuer --enable-workload-identity --attach-acr <registry>
+```
+
+Create the [node pool](../k8s/aks/create-nodepool.sh). Set `MAX_NODES` to cap it (the default is eight nodes) and `VM_SIZE` to use something other than `Standard_D4s_v5`. Azure gives Spot instances their own vCPU quota, and each node needs four. If you don't have that quota, or don't want builds interrupted, set `PRIORITY=Regular`.
+
+```bash
+RESOURCE_GROUP=<group> CLUSTER_NAME=<cluster> bash k8s/aks/create-nodepool.sh
+```
+
+Follow [Setting up the namespace](#setting-up-the-namespace), with this as the store secret:
+
+```bash
+kubectl -n mass-ingest create secret generic mass-ingest-store \
+  --from-literal=MOD_LSTS_ARTIFACTS_AZUREBLOB_URL=https://<account>.blob.core.windows.net/<container>
+```
+
+Then let the `mass-ingest` service account act as a managed identity that has access to the container. [Artifact stores](stores.md#azure-blob-storage) has the commands.
+
+Upload `repos.csv` to the container, then start a run with the [Job patch](../k8s/aks/job-patch.yaml) applied, so the Job's pods land on that pool and receive the identity:
+
+```bash
+kubectl patch --local --type=strategic -f k8s/job.yaml \
+  --patch-file=k8s/aks/job-patch.yaml -o yaml |
+  RUN_NAME=ingest-$(date -u +%Y%m%d-%H%M) IMAGE=<registry>.azurecr.io/mass-ingest \
+  SHARDS=32 CONCURRENCY=8 \
+  envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' | kubectl create -f -
+```
+
+[Starting a run](#starting-a-run) explains the variables. The patch requests 3 CPUs instead of 3.5, because AKS and its system pods use more than half a CPU of each node. If you add your own DaemonSets, such as a monitoring agent, make sure a pod still fits. The patch also replaces the EKS disruption annotation with the cluster autoscaler's, which keeps the autoscaler from removing a node while its build runs.
