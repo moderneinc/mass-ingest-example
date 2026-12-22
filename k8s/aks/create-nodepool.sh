@@ -4,8 +4,7 @@ set -euo pipefail
 : "${RESOURCE_GROUP:?Set RESOURCE_GROUP to the resource group of the cluster}"
 : "${CLUSTER_NAME:?Set CLUSTER_NAME to an existing AKS cluster}"
 
-# Priority can only be chosen when the pool is created. AKS taints a Spot pool itself,
-# and job-patch.yaml tolerates that taint too.
+# AKS taints a Spot pool itself, and job-patch.yaml tolerates that taint.
 PRIORITY=${PRIORITY:-Spot}
 set --
 if [[ "$PRIORITY" == "Spot" ]]; then
@@ -13,10 +12,7 @@ if [[ "$PRIORITY" == "Spot" ]]; then
   set -- --eviction-policy Delete --spot-max-price -1
 fi
 
-# Match MAX_NODES to the desired concurrency. AKS pool names allow no hyphens.
-# The image and an index's 150Gi share the OS disk, which has to be a managed one because
-# these VM sizes have no local disk big enough to hold it.
-# AKS reserves memory by max pods: at 250, a 16 GiB node has no room for the Job's 12Gi.
+# At the default of 250 max pods, AKS reserves too much memory for the Job's 12Gi to fit.
 az aks nodepool add \
   --resource-group "$RESOURCE_GROUP" \
   --cluster-name "$CLUSTER_NAME" \

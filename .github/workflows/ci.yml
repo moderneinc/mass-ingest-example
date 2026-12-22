@@ -24,10 +24,12 @@ jobs:
         export RUN_NAME=ci IMAGE=mass-ingest:ci SHARDS=8 CONCURRENCY=2 CLUSTER_NAME=ci NODE_ROLE=ci
         for f in k8s/*.yaml k8s/eks/*.yaml; do envsubst < "$f"; echo ---; done |
           ./kubeconform -strict -summary -ignore-missing-schemas
+        set -o pipefail
         for cloud in gke:merge aks:strategic; do
-          kubectl patch --local --type="${cloud#*:}" -f k8s/job.yaml \
-            --patch-file="k8s/${cloud%:*}/job-patch.yaml" -o yaml |
-            envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' |
+          job=$(kubectl patch --local --type="${cloud#*:}" -f k8s/job.yaml \
+            --patch-file="k8s/${cloud%:*}/job-patch.yaml" -o yaml)
+          grep -qF 'image: ${IMAGE}' <<<"$job"
+          envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' <<<"$job" |
             ./kubeconform -strict -summary
         done
     - name: shellcheck

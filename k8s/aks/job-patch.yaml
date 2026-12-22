@@ -1,5 +1,4 @@
-# Apply to ../job.yaml with kubectl patch --local --type=strategic. A plain merge would replace
-# the whole container instead of changing its CPU request.
+# Apply with kubectl patch --local --type=strategic, which merges containers by name.
 spec:
   template:
     metadata:
@@ -26,6 +25,5 @@ spec:
         - name: mass-ingest
           resources:
             requests:
-              # AKS and its system pods take over half a CPU of a 4 vCPU node, so the
-              # shared 3500m never schedules and the autoscaler keeps removing the node.
+              # AKS and its system pods leave under 3.5 CPUs free on a 4 vCPU node.
               cpu: "3"

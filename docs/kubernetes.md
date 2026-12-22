@@ -96,7 +96,7 @@ Set `CONCURRENCY` to the number of pods you want running at once. Since each pod
 
 Set `SHARDS` to the number of pieces you want the repository list split into. More shards mean each pod runs for less time, and a pod that dies has less to redo. A good rule of thumb is about four shards per concurrent pod - which keeps each pod to a few hours. You can change both numbers between runs, because the lock tracks each repository rather than the shard it ran in.
 
-Each pod requests 3.5 CPUs, 12 GiB of memory, and 150 GiB of ephemeral storage. That fits a 4 vCPU, 16 GiB node. Keep the memory limit equal to the request. The CLI holds each build below the container's memory limit, so a build that runs out of memory fails that one repository instead of getting the pod killed. It can only do that when there is a limit to hold it under. The one side effect is that `mod doctor` in a pod warns that memory is below 16 GiB. That warning is expected.
+Each pod requests 3.5 CPUs (3 on AKS), 12 GiB of memory, and 150 GiB of ephemeral storage. That fits a 4 vCPU, 16 GiB node. Keep the memory limit equal to the request. The CLI holds each build below the container's memory limit, so a build that runs out of memory fails that one repository instead of getting the pod killed. It can only do that when there is a limit to hold it under. The one side effect is that `mod doctor` in a pod warns that memory is below 16 GiB. That warning is expected.
 
 Your largest repository decides how much disk you need. If nothing you build comes close to 150 GiB, lower the storage request. A Job still running after 18 hours is stopped by `activeDeadlineSeconds`, which puts a bound on the cost of builds that hang.
 
@@ -140,38 +140,21 @@ Follow [Starting a run](#starting-a-run), using `/tmp/mass-ingest-gke-job.yaml` 
 
 ## Azure Kubernetes Service (AKS)
 
-[`k8s/aks/`](../k8s/aks) adapts the same indexed Job for AKS. The Azure-specific pieces are the Spot node pool, the scheduling patch, and [Microsoft Entra Workload ID](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview) for keyless Blob Storage access. The shared namespace, service account, ingest command, sharding, and retry settings stay in `k8s/`.
+[`k8s/aks/`](../k8s/aks) adapts the same indexed Job for AKS. The Azure-specific pieces are the Spot node pool, scheduling patch, and Microsoft Entra Workload ID for keyless Blob Storage access. The shared namespace, service account, ingest command, sharding, and retry settings stay in `k8s/`.
 
-Your cluster needs its OIDC issuer and workload identity turned on, and permission to pull from the registry that holds your image. For an existing cluster and an Azure Container Registry:
+For an existing AKS cluster, the [node pool script](../k8s/aks/create-nodepool.sh) and [Job patch](../k8s/aks/job-patch.yaml) adapt the shared manifests. Follow the namespace and secret setup in [Setting up the namespace](#setting-up-the-namespace), use [Microsoft Entra Workload ID](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview) for the Kubernetes service account, and configure the store for [Azure Blob Storage](stores.md#azure-blob-storage).
 
-```bash
-az aks update --resource-group <group> --name <cluster> \
-  --enable-oidc-issuer --enable-workload-identity --attach-acr <registry>
-```
-
-Create the [node pool](../k8s/aks/create-nodepool.sh). Set `MAX_NODES` to cap it (the default is eight nodes) and `VM_SIZE` to use something other than `Standard_D4s_v5`. Azure gives Spot instances their own vCPU quota, and each node needs four. If you don't have that quota, or don't want builds interrupted, set `PRIORITY=Regular`.
+The cluster must already have its OIDC issuer and workload identity enabled, and permission to pull your image. Its Kubernetes service account must have access to the Blob Storage container. Set `MAX_NODES` to cap the pool and `VM_SIZE` to use something other than `Standard_D4s_v5`. The default cap is eight nodes. Spot VMs have their own vCPU quota. If your subscription has none, or you don't want builds interrupted, set `PRIORITY=Regular`.
 
 ```bash
 RESOURCE_GROUP=<group> CLUSTER_NAME=<cluster> bash k8s/aks/create-nodepool.sh
 ```
 
-Follow [Setting up the namespace](#setting-up-the-namespace), with this as the store secret:
-
-```bash
-kubectl -n mass-ingest create secret generic mass-ingest-store \
-  --from-literal=MOD_LSTS_ARTIFACTS_AZUREBLOB_URL=https://<account>.blob.core.windows.net/<container>
-```
-
-Then let the `mass-ingest` service account act as a managed identity that has access to the container. [Artifact stores](stores.md#azure-blob-storage) has the commands.
-
-Upload `repos.csv` to the container, then start a run with the [Job patch](../k8s/aks/job-patch.yaml) applied, so the Job's pods land on that pool and receive the identity:
+Then apply the [Job patch](../k8s/aks/job-patch.yaml) locally so the Job's pods land on that pool:
 
 ```bash
 kubectl patch --local --type=strategic -f k8s/job.yaml \
-  --patch-file=k8s/aks/job-patch.yaml -o yaml |
-  RUN_NAME=ingest-$(date -u +%Y%m%d-%H%M) IMAGE=<registry>.azurecr.io/mass-ingest \
-  SHARDS=32 CONCURRENCY=8 \
-  envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' | kubectl create -f -
+  --patch-file=k8s/aks/job-patch.yaml -o yaml > /tmp/mass-ingest-aks-job.yaml
 ```
 
-[Starting a run](#starting-a-run) explains the variables. The patch requests 3 CPUs instead of 3.5, because AKS and its system pods use more than half a CPU of each node. If you add your own DaemonSets, such as a monitoring agent, make sure a pod still fits. The patch also replaces the EKS disruption annotation with the cluster autoscaler's, which keeps the autoscaler from removing a node while its build runs.
+Follow [Starting a run](#starting-a-run), using `/tmp/mass-ingest-aks-job.yaml` instead of `k8s/job.yaml` and your image's registry path for `IMAGE`. Upload `repos.csv` to the Blob Storage container before starting the Job. The patch selects the node pool, tolerates its taints, adds the workload identity label, and replaces the EKS disruption annotation with the cluster autoscaler's `safe-to-evict` annotation. It also requests 3 CPUs, because AKS leaves less than 3.5 CPUs free on a 4 vCPU node.
