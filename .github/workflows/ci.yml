@@ -24,12 +24,16 @@ jobs:
         export RUN_NAME=ci IMAGE=mass-ingest:ci SHARDS=8 CONCURRENCY=2 CLUSTER_NAME=ci NODE_ROLE=ci
         for f in k8s/*.yaml k8s/eks/*.yaml; do envsubst < "$f"; echo ---; done |
           ./kubeconform -strict -summary -ignore-missing-schemas
-        kubectl patch --local --type=merge -f k8s/job.yaml \
-          --patch-file=k8s/gke/job-patch.yaml -o yaml |
-          envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' |
-          ./kubeconform -strict -summary
+        set -o pipefail
+        for cloud in gke:merge aks:strategic; do
+          job=$(kubectl patch --local --type="${cloud#*:}" -f k8s/job.yaml \
+            --patch-file="k8s/${cloud%:*}/job-patch.yaml" -o yaml)
+          grep -qF 'image: ${IMAGE}' <<<"$job"
+          envsubst '$RUN_NAME $IMAGE $SHARDS $CONCURRENCY' <<<"$job" |
+            ./kubeconform -strict -summary
+        done
     - name: shellcheck
-      run: shellcheck docker/run.sh k8s/gke/create-nodepool.sh
+      run: shellcheck docker/run.sh k8s/gke/create-nodepool.sh k8s/aks/create-nodepool.sh
     - name: Validate the ECS template
       run: pipx run cfn-lint ecs/mass-ingest.yaml
 

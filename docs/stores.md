@@ -63,6 +63,10 @@ MOD_LSTS_ARTIFACTS_AZUREBLOB_URL=https://youraccount.blob.core.windows.net/your-
 
 By default the CLI authenticates with Microsoft Entra ID, using whatever identity the environment provides: a managed identity on an Azure VM or a service principal in `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_CLIENT_SECRET`. That identity needs Storage Blob Data Contributor on the container, for reading and writing its blobs.
 
+On AKS, federate the `mass-ingest` service account with that identity through [Microsoft Entra Workload ID](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview) and no key is needed.
+
+A new role assignment can take a few minutes to apply. Until it does, the CLI gets a 403 from the container.
+
 Without an Entra ID identity, set `MOD_LSTS_ARTIFACTS_AZUREBLOB_SASTOKEN` to a container SAS with the same access (Read, Write and List permissions), or `MOD_LSTS_ARTIFACTS_AZUREBLOB_CONNECTIONSTRING` to the storage account's connection string, which grants access to every container in the account.
 
 ## Artifactory

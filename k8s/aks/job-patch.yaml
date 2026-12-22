@@ -1,0 +1,29 @@
+# Apply with kubectl patch --local --type=strategic, which merges containers by name.
+spec:
+  template:
+    metadata:
+      labels:
+        # Without this label AKS gives the pod no Entra ID token.
+        azure.workload.identity/use: "true"
+      annotations:
+        karpenter.sh/do-not-disrupt: null
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      nodeSelector:
+        kubernetes.azure.com/agentpool: massingest
+      tolerations:
+        - key: mass-ingest
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        # AKS adds this taint to every Spot pool.
+        - key: kubernetes.azure.com/scalesetpriority
+          operator: Equal
+          value: spot
+          effect: NoSchedule
+      containers:
+        - name: mass-ingest
+          resources:
+            requests:
+              # AKS and its system pods leave under 3.5 CPUs free on a 4 vCPU node.
+              cpu: "3"
