@@ -171,7 +171,7 @@ Each container now runs `mod publish /var/moderne/ws --sync-csv`, works through 
 
 3. Size each container. It builds one repository at a time, so it needs less disk than a batch did: plan for your largest repository. Give it a memory limit equal to its request (12 GiB in the example). The CLI keeps each build below that limit, so a build that runs out of memory fails that one repository rather than the container.
 
-Some old script options have no counterpart: `BATCH_SIZE` (the CLI keeps one repository on disk at a time), `DIAGNOSE=true` and `DIAGNOSE_ON_START=true` (replaced by `mod doctor` in the next step), and uploading build and sync logs to the store (read the container logs instead, or the `trace.csv` files the CLI writes for every command, which record each repository's outcome and why a build failed).
+Some old script options have no counterpart: `BATCH_SIZE` (the CLI keeps one repository on disk at a time), `DIAGNOSE=true` and `DIAGNOSE_ON_START=true` (replaced by `mod doctor` in the next step), and uploading build and sync logs to the store (read the container logs or `trace.csv` instead).
 
 ## 9. Check the configuration
 
