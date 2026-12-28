@@ -1,6 +1,6 @@
 # Migrating from publish.sh
 
-Earlier versions of this repository ran mass ingest through `publish.sh`, a script that cloned, built and published repositories in batches, with the CLI configured by `mod config` commands. Today the image runs a single command, `mod publish /var/moderne/ws --sync-csv`, which reads `repos.csv` from your artifact store, publishes one repository at a time, and records each result in `repos-lock.csv`. Configuration comes from environment variables.
+Earlier versions of this repository ran mass ingest through `publish.sh`, a script that cloned, built and published repositories in batches, with the CLI configured by `mod config` commands. Today the image runs a single command, `mod publish /var/moderne/ws --sync-csv`, which reads `repos.csv` from your artifact store, publishes one repository at a time, and records each LST it publishes in `repos-lock.csv`. Configuration comes from environment variables.
 
 Your artifact store, the LSTs already in it, `repos-lock.csv` and the connector all stay as they are. Follow the steps in order: until [step 10](#10-stop-the-old-mass-ingest), nothing changes your current mass ingest, which keeps running while you prepare. Your copy of the old script may be older than the last `publish.sh` in this repository or have changes of your own, so each step describes what you may have configured, not a specific version of the script. The [README](README.md) remains the reference for the new setup.
 
@@ -171,7 +171,7 @@ Each container now runs `mod publish /var/moderne/ws --sync-csv`, works through 
 
 3. Size each container. It builds one repository at a time, so it needs less disk than a batch did: plan for your largest repository. Give it a memory limit equal to its request (12 GiB in the example). The CLI keeps each build below that limit, so a build that runs out of memory fails that one repository rather than the container.
 
-Some old script options have no counterpart: `BATCH_SIZE` (the CLI keeps one repository on disk at a time), `DIAGNOSE=true` and `DIAGNOSE_ON_START=true` (replaced by `mod doctor` in the next step), and uploading build and sync logs to the store (read the container logs instead; `repos-lock.csv` records each repository's result).
+Some old script options have no counterpart: `BATCH_SIZE` (the CLI keeps one repository on disk at a time), `DIAGNOSE=true` and `DIAGNOSE_ON_START=true` (replaced by `mod doctor` in the next step), and uploading build and sync logs to the store (read the container logs or `trace.csv` instead).
 
 ## 9. Check the configuration
 
